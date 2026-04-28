@@ -27,9 +27,54 @@ export function abortAfter(ms: number) {
  */
 export function abortAfterAny(ms: number, ...signals: AbortSignal[]) {
   const timeout = abortAfter(ms)
-  const signal = AbortSignal.any([timeout.signal, ...signals])
+  const signal = abortAny([timeout.signal, ...signals])
   return {
     signal,
     clearTimeout: timeout.clearTimeout,
   }
+}
+
+/**
+ * Creates a combined AbortSignal without leaking memory for long-lived input signals.
+ *
+ * Native AbortSignal.any() in Bun can create memory leaks when mixing short-lived
+ * and long-lived signals, as the composite signal attaches event listeners to all
+ * input signals.
+ */
+export function abortAny(signals: AbortSignal[]): AbortSignal {
+  if (signals.length === 0) {
+    return new AbortController().signal
+  }
+  if (signals.length === 1) {
+    return signals[0]
+  }
+
+  // If any are already aborted, return one of those
+  const aborted = signals.find((s) => s.aborted)
+  if (aborted) {
+    return aborted
+  }
+
+  const controller = new AbortController()
+
+  // Custom listeners that can be detached
+  const abortHandlers: (() => void)[] = []
+
+  // Detach all listeners when the composite signal aborts to free memory
+  const cleanup = () => {
+    for (let i = 0; i < signals.length; i++) {
+      signals[i].removeEventListener("abort", abortHandlers[i])
+    }
+  }
+
+  for (const signal of signals) {
+    const handler = () => {
+      cleanup()
+      controller.abort(signal.reason)
+    }
+    abortHandlers.push(handler)
+    signal.addEventListener("abort", handler, { once: true })
+  }
+
+  return controller.signal
 }
