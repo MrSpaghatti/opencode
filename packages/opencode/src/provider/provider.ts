@@ -1,3 +1,4 @@
+import { abortAny } from "../util/abort"
 import os from "os"
 import fuzzysort from "fuzzysort"
 import { Config } from "@/config/config"
@@ -1462,7 +1463,7 @@ const layer: Layer.Layer<
           if (options["timeout"] !== undefined && options["timeout"] !== null && options["timeout"] !== false)
             signals.push(AbortSignal.timeout(options["timeout"]))
 
-          const combined = signals.length === 0 ? null : signals.length === 1 ? signals[0] : AbortSignal.any(signals)
+          const combined = signals.length === 0 ? null : signals.length === 1 ? signals[0] : abortAny(signals)
           if (combined) opts.signal = combined
 
           // Strip openai itemId metadata following what codex does
